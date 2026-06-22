@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MeetBrief-AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .neon-accent {
+            color: #10b981; /* Emerald */
+        }
+        .neon-border {
+            border-color: #6366f1; /* Indigo */
+        }
+        .neon-bg {
+            background-color: #6366f1;
+        }
+        .neon-bg:hover {
+            background-color: #4f46e5;
+            box-shadow: 0 0 15px rgba(99, 102, 241, 0.5);
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Custom Checkbox */
+        .action-checkbox {
+            appearance: none;
+            width: 1.25rem;
+            height: 1.25rem;
+            border: 2px solid #6366f1;
+            border-radius: 0.25rem;
+            background-color: transparent;
+            cursor: pointer;
+            position: relative;
+            transition: all 0.2s ease;
+        }
+        .action-checkbox:checked {
+            background-color: #10b981;
+            border-color: #10b981;
+        }
+        .action-checkbox:checked::after {
+            content: '\f00c';
+            font-family: 'Font Awesome 6 Free';
+            font-weight: 900;
+            color: white;
+            font-size: 0.75rem;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        .completed-task {
+            text-decoration: line-through;
+            color: #94a3b8;
+        }
+        
+        /* Spinner */
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-left-color: #10b981;
+            border-radius: 50%;
+            width: 3rem;
+            height: 3rem;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Drag active state */
+        .drag-active {
+            border-color: #10b981 !important;
+            background: rgba(16, 185, 129, 0.05) !important;
+            transform: scale(1.02);
+        }
+
+        /* Scrollbar formatting */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(30, 41, 59, 0.5);
+            border-radius: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.5);
+            border-radius: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(99, 102, 241, 0.8);
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 selection:bg-indigo-500 selection:text-white">
+
+    <div class="max-w-5xl mx-auto space-y-8">
+        
+        <!-- Header -->
+        <header class="text-center space-y-4 py-8 fade-in">
+            <h1 class="text-4xl md:text-5xl font-bold tracking-tight">
+                MeetBrief<span class="neon-accent">-AI</span>
+            </h1>
+            <p class="text-slate-400 text-lg max-w-2xl mx-auto">
+                Upload your meeting audio. We'll transcribe, summarize, and extract actionable insights instantly.
+            </p>
+        </header>
+
+        <!-- Upload Section -->
+        <div id="upload-section" class="glass-panel rounded-2xl p-8 md:p-12 text-center border-2 border-dashed border-slate-600 transition-all duration-300 relative fade-in" style="animation-delay: 0.1s;">
+            <input type="file" id="file-input" accept="audio/*" class="hidden">
+            
+            <div id="upload-content" class="space-y-6">
+                <div class="w-20 h-20 mx-auto bg-slate-800 rounded-full flex items-center justify-center border border-slate-700 shadow-lg">
+                    <i class="fa-solid fa-cloud-arrow-up text-3xl text-indigo-400"></i>
+                </div>
+                <div>
+                    <h3 class="text-xl font-semibold mb-2">Drag & Drop your audio file</h3>
+                    <p class="text-slate-400 text-sm mb-6">Supports MP3, WAV, M4A up to 25MB</p>
+                    <button onclick="document.getElementById('file-input').click()" class="neon-bg text-white font-medium py-3 px-8 rounded-full transition-all duration-300 transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 focus:ring-offset-slate-900 shadow-lg">
+                        Select File
+                    </button>
+                </div>
+            </div>
+
+            <!-- Loading State -->
+            <div id="loading-state" class="hidden absolute inset-0 glass-panel rounded-2xl flex flex-col items-center justify-center z-10 backdrop-blur-md">
+                <div class="spinner mb-4"></div>
+                <h3 class="text-xl font-semibold text-white mb-2">Analyzing Meeting...</h3>
+                <p class="text-indigo-300 text-sm animate-pulse" id="loading-text">Transcribing audio via Whisper...</p>
+            </div>
+        </div>
+
+        <!-- Error Alert -->
+        <div id="error-alert" class="hidden bg-red-900/50 border border-red-500 text-red-200 px-4 py-3 rounded-xl relative fade-in" role="alert">
+            <span class="block sm:inline" id="error-message"></span>
+        </div>
+
+        <!-- Dashboard Section (Hidden by default) -->
+        <div id="dashboard-section" class="hidden space-y-8 fade-in">
+            
+            <!-- Actions Bar -->
+            <div class="flex flex-wrap gap-4 justify-between items-center bg-slate-800/50 p-4 rounded-xl border border-slate-700 shadow-lg">
+                <h2 class="text-2xl font-bold">Meeting <span class="text-indigo-400">Insights</span></h2>
+                <div class="flex gap-4">
+                    <button id="upload-another-btn" class="flex items-center gap-2 bg-slate-700 hover:bg-slate-600 text-white font-medium py-2 px-5 rounded-lg transition-colors border border-slate-600 hover:border-slate-500">
+                        <i class="fa-solid fa-upload"></i>
+                        Upload Another
+                    </button>
+                    <button id="download-pdf-btn" class="flex items-center gap-2 neon-bg hover:bg-indigo-600 text-white font-medium py-2 px-5 rounded-lg transition-colors shadow-lg">
+                        <i class="fa-solid fa-file-pdf"></i>
+                        Export PDF
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                <!-- Left Column (Summary & Phases) -->
+                <div class="lg:col-span-2 space-y-8">
+                    <!-- Overall Summary -->
+                    <div class="glass-panel rounded-2xl p-6 md:p-8 shadow-xl">
+                        <div class="flex items-center gap-3 mb-6 border-b border-slate-700 pb-4">
+                            <i class="fa-solid fa-bolt text-amber-400 text-xl"></i>
+                            <h3 class="text-xl font-semibold">Executive Summary</h3>
+                        </div>
+                        <p id="overall-summary" class="text-slate-300 leading-relaxed text-lg"></p>
+                    </div>
+
+                    <!-- Key Phases -->
+                    <div class="glass-panel rounded-2xl p-6 md:p-8 shadow-xl">
+                        <div class="flex items-center gap-3 mb-6 border-b border-slate-700 pb-4">
+                            <i class="fa-solid fa-layer-group text-emerald-400 text-xl"></i>
+                            <h3 class="text-xl font-semibold">Key Topics Discussed</h3>
+                        </div>
+                        <div id="key-phases" class="space-y-6">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                    
+                    <!-- Transcript Toggle -->
+                    <div class="glass-panel rounded-2xl p-6 shadow-xl">
+                        <details class="group">
+                            <summary class="flex justify-between items-center font-medium cursor-pointer list-none">
+                                <div class="flex items-center gap-3">
+                                    <i class="fa-solid fa-quote-left text-slate-500"></i>
+                                    <span>View Full Transcript</span>
+                                </div>
+                                <span class="transition group-open:rotate-180">
+                                    <i class="fa-solid fa-chevron-down text-slate-500"></i>
+                                </span>
+                            </summary>
+                            <div class="text-slate-400 mt-4 text-sm leading-relaxed max-h-96 overflow-y-auto pr-2 custom-scrollbar bg-slate-900/50 p-4 rounded-lg whitespace-pre-wrap" id="transcript-content">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </details>
+                    </div>
+                </div>
+
+                <!-- Right Column (Action Items) -->
+                <div class="lg:col-span-1">
+                    <div class="glass-panel rounded-2xl p-6 sticky top-8 shadow-xl">
+                        <div class="flex items-center gap-3 mb-6 border-b border-slate-700 pb-4">
+                            <i class="fa-solid fa-list-check text-indigo-400 text-xl"></i>
+                            <h3 class="text-xl font-semibold">Action Items</h3>
+                        </div>
+                        <div id="action-items" class="space-y-4 max-h-[600px] overflow-y-auto custom-scrollbar pr-2">
+                            <!-- Populated dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const uploadSection = document.getElementById('upload-section');
+        const fileInput = document.getElementById('file-input');
+        const loadingState = document.getElementById('loading-state');
+        const dashboardSection = document.getElementById('dashboard-section');
+        const errorAlert = document.getElementById('error-alert');
+        const errorMessage = document.getElementById('error-message');
+        const loadingText = document.getElementById('loading-text');
+
+        let currentMeetingData = null;
+
+        // Drag and Drop logic
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            uploadSection.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            uploadSection.addEventListener(eventName, () => {
+                uploadSection.classList.add('drag-active');
+            }, false);
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            uploadSection.addEventListener(eventName, () => {
+                uploadSection.classList.remove('drag-active');
+            }, false);
+        });
+
+        uploadSection.addEventListener('drop', (e) => {
+            let dt = e.dataTransfer;
+            let files = dt.files;
+            handleFiles(files);
+        }, false);
+
+        fileInput.addEventListener('change', function() {
+            handleFiles(this.files);
+        });
+
+        function handleFiles(files) {
+            if (files.length === 0) return;
+            const file = files[0];
+            
+            // Basic validation
+            if (!file.type.startsWith('audio/') && !file.name.match(/\.(mp3|wav|m4a|mp4|webm)$/i)) {
+                showError("Please upload a valid audio file (MP3, WAV, M4A).");
+                return;
+            }
+
+            uploadAudio(file);
+        }
+
+        function showError(msg) {
+            errorMessage.textContent = msg;
+            errorAlert.classList.remove('hidden');
+            setTimeout(() => {
+                errorAlert.classList.add('hidden');
+            }, 8000);
+        }
+
+        async function uploadAudio(file) {
+            errorAlert.classList.add('hidden');
+            loadingState.classList.remove('hidden');
+            dashboardSection.classList.add('hidden');
+            
+            // Cycle loading texts to keep user engaged
+            const texts = ["Transcribing audio via Whisper...", "Analyzing content...", "Generating summary & action items..."];
+            let textIdx = 0;
+            const textInterval = setInterval(() => {
+                textIdx = (textIdx + 1) % texts.length;
+                loadingText.textContent = texts[textIdx];
+            }, 3000);
+
+            const formData = new FormData();
+            formData.append("audio_file", file);
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                clearInterval(textInterval);
+
+                if (!response.ok) {
+                    const errData = await response.json();
+                    throw new Error(errData.error || "Failed to process audio.");
+                }
+
+                const data = await response.json();
+                currentMeetingData = data;
+                populateDashboard(data);
+                
+                // Hide upload, show dashboard
+                uploadSection.classList.add('hidden');
+                loadingState.classList.add('hidden');
+                dashboardSection.classList.remove('hidden');
+
+            } catch (error) {
+                clearInterval(textInterval);
+                loadingState.classList.add('hidden');
+                showError(error.message);
+            }
+        }
+
+        function populateDashboard(data) {
+            // Overall summary
+            document.getElementById('overall-summary').textContent = data.overall_summary || "No summary available.";
+            
+            // Transcript
+            document.getElementById('transcript-content').textContent = data.transcript || "No transcript available.";
+
+            // Key Phases
+            const phasesContainer = document.getElementById('key-phases');
+            phasesContainer.innerHTML = '';
+            if (data.key_phases && data.key_phases.length > 0) {
+                data.key_phases.forEach((phase, index) => {
+                    phasesContainer.innerHTML += `
+                        <div class="relative pl-6 border-l-2 border-indigo-500/30 pb-2 last:border-0 last:pb-0">
+                            <div class="absolute w-3 h-3 bg-indigo-500 rounded-full -left-[7px] top-2 shadow-[0_0_8px_rgba(99,102,241,0.8)]"></div>
+                            <h4 class="text-white font-medium mb-1">${phase.topic}</h4>
+                            <p class="text-slate-400 text-sm leading-relaxed">${phase.description}</p>
+                        </div>
+                    `;
+                });
+            } else {
+                phasesContainer.innerHTML = '<p class="text-slate-500 italic">No key phases identified.</p>';
+            }
+
+            // Action Items
+            const actionsContainer = document.getElementById('action-items');
+            actionsContainer.innerHTML = '';
+            if (data.action_items && data.action_items.length > 0) {
+                data.action_items.forEach((item, idx) => {
+                    const assignee = item.assignee || 'Unassigned';
+                    const id = 'task-' + idx;
+                    actionsContainer.innerHTML += `
+                        <div class="bg-slate-800/80 rounded-lg p-4 border border-slate-700/50 flex gap-3 group hover:border-slate-600 transition-colors">
+                            <div class="pt-1">
+                                <input type="checkbox" id="${id}" class="action-checkbox" onchange="toggleTask('${id}', 'label-${id}')">
+                            </div>
+                            <div class="flex-1">
+                                <label id="label-${id}" for="${id}" class="text-sm text-slate-200 cursor-pointer select-none block transition-colors">
+                                    ${item.task}
+                                </label>
+                                <div class="flex flex-wrap gap-2 mt-2">
+                                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+                                        <i class="fa-regular fa-user"></i> ${assignee}
+                                    </span>
+                                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                                        <i class="fa-regular fa-calendar"></i> ${item.deadline || 'Not specified'}
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+            } else {
+                actionsContainer.innerHTML = '<p class="text-slate-500 italic text-sm">No action items identified.</p>';
+            }
+        }
+
+        // Handle checkbox toggles
+        window.toggleTask = function(checkboxId, labelId) {
+            const checkbox = document.getElementById(checkboxId);
+            const label = document.getElementById(labelId);
+            if(checkbox.checked) {
+                label.classList.add('completed-task');
+            } else {
+                label.classList.remove('completed-task');
+            }
+        }
+
+        // Upload another
+        document.getElementById('upload-another-btn').addEventListener('click', () => {
+            currentMeetingData = null;
+            dashboardSection.classList.add('hidden');
+            uploadSection.classList.remove('hidden');
+            fileInput.value = "";
+        });
+
+        // PDF Download
+        document.getElementById('download-pdf-btn').addEventListener('click', async () => {
+            if (!currentMeetingData) return;
+            
+            const btn = document.getElementById('download-pdf-btn');
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating...';
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('/download-pdf', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(currentMeetingData)
+                });
+
+                if (!response.ok) throw new Error("Failed to generate PDF");
+
+                // Trigger download
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+                a.download = 'Meeting_Summary.pdf';
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                a.remove();
+            } catch (error) {
+                showError("PDF generation failed: " + error.message);
+            } finally {
+                btn.innerHTML = originalHTML;
+                btn.disabled = false;
+            }
+        });
+    </script>
+</body>
+</html>
